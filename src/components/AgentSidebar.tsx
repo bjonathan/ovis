@@ -33,7 +33,10 @@ import { currentSidebarPins, pruneSidebarPins, setSidebarPins, sidebarPinKey, su
 import { PANE_DRAG_TYPE, paneDragData } from "../lib/split.ts";
 import { PanePressContext } from "../lib/paneSubmitContext.ts";
 import { AgentMark, hasAgentMark } from "./AgentMark.tsx";
-import { RowMenu } from "./RowMenu.tsx";
+import type { AppActions } from "../lib/actions.ts";
+import type { LayoutOffer } from "../lib/machineContext.tsx";
+import { agentTabMenuItems } from "./agentTabMenu.ts";
+import { RowMenu, type RowMenuItem } from "./RowMenu.tsx";
 import { BackgroundBadge, compactWorktreeName, ContextBadge, displayPaneTitle, onRowContextMenu, PlanBadge, StatusBadge } from "./Sidebar.tsx";
 import "./AgentSidebar.css";
 
@@ -135,6 +138,10 @@ export interface AgentSidebarProps {
   foldRequest?: { folded: boolean; seq: number } | null;
   listId?: string;
   onSelect(machineId: string, paneId: string): void;
+  /** the row menu's tab items (agentTabMenu.ts); without them the menu holds the agent's own items only */
+  tabActions?: Pick<AppActions, "openNewTab" | "renameTabOf" | "closeTabOf">;
+  /** a PC's layout offer: Rename tab only where its tab row renames (lib/machineContext.tsx) */
+  appLayout?: (machineId: string) => LayoutOffer;
 }
 
 function rowTitle({ pane, agent }: AgentRow["entry"]): string {
@@ -253,7 +260,7 @@ function initialFold(): boolean {
 }
 interface PinMenu { key: string; anchor: HTMLElement; point?: { x: number; y: number }; previousFocus?: HTMLElement | null }
 
-export function AgentSidebar({ machines, selectedMachineId, selectedPaneId, stateWord, watching = false, foldRequest = null, listId: givenListId, onSelect }: AgentSidebarProps) {
+export function AgentSidebar({ machines, selectedMachineId, selectedPaneId, stateWord, watching = false, foldRequest = null, listId: givenListId, onSelect, tabActions, appLayout }: AgentSidebarProps) {
   const t = useT();
   const [now, setNow] = useState(() => Date.now());
   const [ticking, setTicking] = useState(false);
@@ -711,6 +718,24 @@ export function AgentSidebar({ machines, selectedMachineId, selectedPaneId, stat
     togglePin(state.key);
   };
   const oneLine = settings.sidebarRows === "one";
+  // the tab the row's agent sits in, as its tab row offers it: a new agent tab in its workspace, Rename tab where the
+  // PC's layout renames, and Close tab unless a locked agent is in it
+  const withTabItems = (row: AgentRow | undefined, own: RowMenuItem[]): RowMenuItem[] => {
+    if (row === undefined || tabActions === undefined || row.machine.state !== "connected") return own;
+    const { machine, entry } = row;
+    const target = { machineId: machine.id, paneId: entry.pane.pane_id };
+    const tabPanes = (machine.snapshot?.panes ?? []).filter((pane) => pane.tab_id === entry.pane.tab_id);
+    const tabLocked = tabPanes.some((pane) => locked.has(sidebarPinKey(machine.id, pane.pane_id)));
+    const { renameTabOf, closeTabOf } = tabActions;
+    return [...own, ...agentTabMenuItems({
+      newTab: () => tabActions.openNewTab({ machineId: machine.id, workspaceId: entry.workspace.workspace_id }),
+      rename: renameTabOf === null || appLayout?.(machine.id).rename === false ? null : () => renameTabOf(target),
+      close: closeTabOf === null || tabLocked ? null : () => closeTabOf(target),
+      watching: watching || machine.view_only === true,
+      divided: own.length > 0,
+      t,
+    })];
+  };
   return <section ref={sectionRef} onPointerEnter={() => setPointerIn(true)} onPointerLeave={() => setPointerIn(false)} onTouchEnd={holdAfterTouch} onTouchCancel={holdAfterTouch} onFocus={(event) => { setFocusIn(true); heldFocus.current = event.target; }} onBlur={(event) => { forgetFocus(event.target); if (!(typeof Node === "function" && event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) setFocusIn(false); }} className={`agents-sidebar${folded ? " is-collapsed" : ""}${rows.length === 0 ? " is-empty" : ""}${oneLine ? " is-one-line is-compact" : ""}`} aria-label={t("Agents")}>
     <button type="button" className="agent-section-toggle sidebar-section-label" aria-expanded={!folded} aria-controls={listId} onClick={() => {
       if (filter.active) { setFilterFold(!folded); return; }
@@ -751,7 +776,7 @@ export function AgentSidebar({ machines, selectedMachineId, selectedPaneId, stat
     {stopError !== null && <p className="sidebar-inline-error" role="alert">{stopError}</p>}
     {menu && menuShown && <RowMenu anchor={menu.anchor} point={menu.point} restoreFocusTo={menu.previousFocus} title={menuShown.title} subtitle={menuShown.place} alert={menuBlocked ?? undefined} detail={menuShown.tokens.join(" · ") || undefined} onClose={closeMenu}
       header={<span className="row-menu-target"><span className="row-menu-target-name" title={menuShown.title}>{menuShown.title}</span>{menuShown.place && <span className="row-menu-target-place" title={menuShown.place}>{menuShown.place}</span>}</span>}
-      items={[
+      items={withTabItems(menuRow, [
       ...(menuLocked ? [] : [menuPinned
         ? { id: "unpin", label: t("Unpin agent"), icon: PinOff, run: () => runPin(menu) }
         : { id: "pin", label: t("Pin agent"), icon: Pin, run: () => runPin(menu) }]),
@@ -778,6 +803,6 @@ export function AgentSidebar({ machines, selectedMachineId, selectedPaneId, stat
         id: "mute", label: menuMuted ? t("Unmute alerts") : t("Mute alerts"), icon: menuMuted ? Bell : BellOff, checked: menuMuted, disabled: watching,
         run: () => toggleMute(menuRow.machine.id, menuRow.entry.pane.pane_id),
       }]),
-    ]} />}
+    ])} />}
   </section>;
 }

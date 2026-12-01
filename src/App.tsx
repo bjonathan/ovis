@@ -781,8 +781,19 @@ export function App() {
         if (target) closeFromPaneMenu(paneActionsRef.current, target);
       },
       closeTab: !tabCloseOffered ? null : () => requestCloseTab(selectedMachineId, selectedPaneId!),
+      // a sidebar row's tab items: the pick leaves the inbox (useSelectTarget's onPick), and the request waits for the
+      // tab row that pick mounts (useRenameRequest keeps a request aimed at the pane being selected). The row's menu
+      // offers Rename only on a PC whose layout renames, and the tab row checks that and the lock again, as for the palette
+      renameTabOf: auth?.role === "watch" || guideShown || inMode ? null : ({ machineId, paneId }) => {
+        selectTarget(machineId, paneId);
+        requestRename(machineId, paneId);
+      },
+      closeTabOf: auth?.role === "watch" || guideShown || inMode ? null : ({ machineId, paneId }) => {
+        selectTarget(machineId, paneId);
+        requestCloseTab(machineId, paneId);
+      },
     }),
-    [closeOffered, tabCloseOffered, requestCloseTab, inbox.shown, inMode, modeOffered, enterInbox, leaveMode, revealFiles, selectPane, selectTarget, selectedPaneId, selectedPane?.own_tab, selectedMachineId, appLayout, reorderCoordinator, tabStripMounted, setView, view, terminalPeek, endPeek, updateSettings, resolvedTheme, canSignOut, lock, bell.run, enableNotifications, load, layoutRefused, moveRefused, lenses, openSidebarFilter, selectedSearchable, requestSearch, split, soloSlot, settings.webLinks, settings.sidebarBackgroundWorkspaces, openWebPage],
+    [closeOffered, tabCloseOffered, requestCloseTab, requestRename, auth?.role, guideShown, inbox.shown, inMode, modeOffered, enterInbox, leaveMode, revealFiles, selectPane, selectTarget, selectedPaneId, selectedPane?.own_tab, selectedMachineId, appLayout, reorderCoordinator, tabStripMounted, setView, view, terminalPeek, endPeek, updateSettings, resolvedTheme, canSignOut, lock, bell.run, enableNotifications, load, layoutRefused, moveRefused, lenses, openSidebarFilter, selectedSearchable, requestSearch, split, soloSlot, settings.webLinks, settings.sidebarBackgroundWorkspaces, openWebPage],
   );
 
   useShortcuts(actions, locked === false);
