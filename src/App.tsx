@@ -785,8 +785,12 @@ export function App() {
       // tab row that pick mounts (useRenameRequest keeps a request aimed at the pane being selected). The row's menu
       // offers Rename only on a PC whose layout renames, and the tab row checks that and the lock again, as for the palette
       renameTabOf: auth?.role === "watch" || guideShown || inMode ? null : ({ machineId, paneId }) => {
+        const picked = machineId === selectedMachineId && paneId === selectedPaneId;
         selectTarget(machineId, paneId);
-        requestRename(machineId, paneId);
+        // a picked terminal takes the focus in its own effects (PaneTerminal.tsx): the rename starts a frame later,
+        // as a double-click's second press does on a tab its first press opened, so its field keeps the focus
+        if (picked) requestRename(machineId, paneId);
+        else window.requestAnimationFrame(() => requestRename(machineId, paneId));
       },
       closeTabOf: auth?.role === "watch" || guideShown || inMode ? null : ({ machineId, paneId }) => {
         selectTarget(machineId, paneId);

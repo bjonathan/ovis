@@ -7,7 +7,7 @@ import "./Sidebar.css";
 import type { AgentStatus, HerdrWorkspaceWorktree, PaneContext, PaneInfo, PlanSummary, SessionSnapshot, WorkspaceInfo } from "../../shared/protocol.ts";
 import { paneTitle } from "../../shared/notify-policy.ts";
 import { MAX_LABEL_CHARS } from "../../shared/labels.ts";
-import { renamesWorkspace } from "../lib/layoutTargets.ts";
+import { moveDestinations, renamesWorkspace } from "../lib/layoutTargets.ts";
 import { useAppLayout, useMachineApi, useMachineId, useReorderCoordinator } from "../lib/machineContext.tsx";
 import { PanePressContext } from "../lib/paneSubmitContext.ts";
 import { usePaneLocked } from "../lib/paneLocks.ts";
@@ -16,7 +16,7 @@ import { indicatorGlyph, knownStatus, rollupStatus, STATUS_WORD } from "../lib/s
 import { AgentMark } from "./AgentMark.tsx";
 import { WorkspaceFavicon } from "./WorkspaceFavicon.tsx";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
-import { agentTabMenuItems } from "./agentTabMenu.ts";
+import { agentTabMenuItems, agentTabMoveItems } from "./agentTabMenu.ts";
 import { RowMenu, type RowMenuItem } from "./RowMenu.tsx";
 import { WorktreeDialog, type WorktreeDialogMode } from "./WorktreeDialog.tsx";
 import { focusWorkspaceListToggle } from "../lib/focus.ts";
@@ -221,7 +221,8 @@ export function onRowContextMenu(event: MouseEvent<HTMLElement>, toggle: (anchor
   toggle(anchor, event.clientX || event.clientY ? { x: event.clientX, y: event.clientY } : { x: box.left, y: box.bottom }, document.activeElement instanceof HTMLElement ? document.activeElement : null);
 }
 
-interface AgentMenuState { anchor: HTMLElement; point?: { x: number; y: number }; previousFocus?: HTMLElement | null; paneId: string; title: string; place: string | null }
+/** `workspaces`: Move to workspace… turned the menu into its second level, the workspaces the tab can go to */
+interface AgentMenuState { anchor: HTMLElement; point?: { x: number; y: number }; previousFocus?: HTMLElement | null; paneId: string; title: string; place: string | null; workspaces?: boolean }
 interface MenuState { anchor: HTMLElement; point?: { x: number; y: number }; previousFocus?: HTMLElement | null; workspace: WorkspaceInfo; title: string; place: string }
 /**
  * What a close takes, read from a roster: the workspace, with a group close the repository's other
@@ -249,9 +250,11 @@ export interface SidebarProps {
   actions: AppActions;
   /** this device only watches: the row's menu offers no earlier sessions, which the server refuses it */
   watching?: boolean;
+  /** an agent row's own items (Pin, Lock, named groups, Mute alerts), from the state the Agents list changes too (agentOwnMenu.ts) */
+  agentOwnItems?: (paneId: string) => RowMenuItem[];
 }
 
-export function Sidebar({ snapshot, online, selectedPaneId, actions, watching = false }: SidebarProps) {
+export function Sidebar({ snapshot, online, selectedPaneId, actions, watching = false, agentOwnItems }: SidebarProps) {
   const t = useT();
   const { settings } = useSettings();
   const twoLine = settings.sidebarRows === "two";
@@ -260,7 +263,7 @@ export function Sidebar({ snapshot, online, selectedPaneId, actions, watching = 
   const pressPane = useContext(PanePressContext);
   // what the PC's herdr answers for its workspaces (lib/machineContext.tsx): herdr-core has no worktrees, and
   // renames and reorders them only where Ovis keeps its layout
-  const { rename: renameOffered, arrange, worktrees: worktreesOffered } = useAppLayout();
+  const { rename: renameOffered, move: moveOffered, arrange, worktrees: worktreesOffered } = useAppLayout();
   const activity = useSidebarActivity();
   const { closeWorkspace, listWorktrees, moveWorkspace, removeWorktree, renameWorkspace } = useMachineApi();
   const historyOffered = useSessionHistoryOffered(online);
@@ -499,17 +502,32 @@ export function Sidebar({ snapshot, online, selectedPaneId, actions, watching = 
     const target = { machineId, paneId: pane.pane_id };
     const tabLocked = snapshot?.panes.some((candidate) => candidate.tab_id === pane.tab_id && paneLocked(candidate.pane_id)) === true;
     const { renameTabOf, closeTabOf } = actions;
-    return agentTabMenuItems({
+    const own = agentOwnItems?.(pane.pane_id) ?? [];
+    return [...own, ...agentTabMenuItems({
+      // the menu closes before an item runs: the second level reopens it from the state it had, as the tab row's does
+      move: agentMoveTargets(pane).length === 0 ? null : () => setAgentMenu({ ...state, workspaces: true }),
       newTab: () => {
         tally(() => usageCounters.paneUse("new_tab_by_menu", machineId));
         actions.openNewTab({ machineId, workspaceId: pane.workspace_id });
       },
       rename: renameTabOf === null || !renameOffered ? null : () => renameTabOf(target),
       close: closeTabOf === null || tabLocked ? null : () => closeTabOf(target),
+      panes: snapshot?.panes.filter((candidate) => candidate.tab_id === pane.tab_id).length ?? 1,
       watching,
-      divided: false,
+      divided: own.length > 0,
       t,
+    })];
+  };
+  const agentMenuMoves = (state: AgentMenuState): RowMenuItem[] => {
+    const pane = snapshot?.panes.find((candidate) => candidate.pane_id === state.paneId);
+    return pane === undefined ? [] : agentTabMoveItems(agentMoveTargets(pane), (workspaceId) => {
+      void actions.moveTabToWorkspace({ machineId, tabId: pane.tab_id, workspaceId, notice: true }).catch(() => undefined);
     });
+  };
+  // where an agent row's tab can move, as its tab row offers it: a one-pane tab, on a PC whose layout moves tabs
+  const agentMoveTargets = (pane: PaneInfo): WorkspaceInfo[] => {
+    if (snapshot === null || !moveOffered || snapshot.panes.filter((candidate) => candidate.tab_id === pane.tab_id).length !== 1) return [];
+    return moveDestinations(snapshot.workspaces, pane, pane.workspace_id);
   };
 
   // A close takes the workspace with it, so it asks first, as herdr's ui.confirm_close does.
@@ -1016,7 +1034,10 @@ export function Sidebar({ snapshot, online, selectedPaneId, actions, watching = 
       {/* the menu names the workspace it is for above its items (G-022): the popover covers the row */}
       {menu && <RowMenu anchor={menu.anchor} point={menu.point} restoreFocusTo={menu.previousFocus} title={menu.title} subtitle={menu.place} items={menuItems(menu)} onClose={closeMenu}
         header={<span className="row-menu-target"><span className="row-menu-target-name" title={menu.title}>{menu.title}</span>{menu.place && <span className={`row-menu-target-place${menu.place === menu.workspace.label ? "" : " is-literal"}`} title={menu.place}>{menu.place}</span>}</span>} />}
-      {agentMenu && <RowMenu anchor={agentMenu.anchor} point={agentMenu.point} restoreFocusTo={agentMenu.previousFocus} title={agentMenu.title} subtitle={agentMenu.place ?? undefined} items={agentMenuItems(agentMenu)} onClose={closeAgentMenu}
+      {agentMenu?.workspaces && <RowMenu key="workspaces" anchor={agentMenu.anchor} point={agentMenu.point} restoreFocusTo={agentMenu.previousFocus} title={t("Move {tab} to", { tab: agentMenu.title })} onClose={closeAgentMenu}
+        header={<span className="row-menu-target"><span className="row-menu-target-name">{t("Move {tab} to", { tab: agentMenu.title })}</span></span>}
+        items={agentMenuMoves(agentMenu)} />}
+      {agentMenu && !agentMenu.workspaces && <RowMenu key="agent" anchor={agentMenu.anchor} point={agentMenu.point} restoreFocusTo={agentMenu.previousFocus} title={agentMenu.title} subtitle={agentMenu.place ?? undefined} items={agentMenuItems(agentMenu)} onClose={closeAgentMenu}
         header={<span className="row-menu-target"><span className="row-menu-target-name" title={agentMenu.title}>{agentMenu.title}</span>{agentMenu.place && <span className="row-menu-target-place" title={agentMenu.place}>{agentMenu.place}</span>}</span>} />}
       {confirm && <ConfirmDialog title={confirm.title} body={confirm.body} confirmLabel={confirm.action ?? t("Close")} onConfirm={confirm.run} escalation={confirm.escalation} onClose={() => setConfirm(null)} />}
       {worktreeDialog && <WorktreeDialog mode={worktreeDialog.mode} workspace={worktreeDialog.workspace} onClose={() => setWorktreeDialog(null)} onOpenPane={(paneId) => { setWorktreeDialog(null); actions.selectPane(paneId); }} onOpened={(opened) => {

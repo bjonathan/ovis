@@ -170,6 +170,7 @@ describe("AgentSidebar phone sheet live row", () => {
           openNewTab: (target) => { asked.push(`openNewTab ${target?.machineId} ${target?.workspaceId}`); },
           renameTabOf: offered ? ({ machineId, paneId: pane }) => { asked.push(`renameTabOf ${machineId} ${pane}`); } : null,
           closeTabOf: offered ? ({ machineId, paneId: pane }) => { asked.push(`closeTabOf ${machineId} ${pane}`); } : null,
+          moveTabToWorkspace: async ({ machineId, tabId, workspaceId }) => { asked.push(`moveTabToWorkspace ${machineId} ${tabId} ${workspaceId}`); },
         }} />
     </SettingsProvider>;
     const ids = () => menuItems().map((item) => item.dataset.item);
@@ -178,7 +179,7 @@ describe("AgentSidebar phone sheet live row", () => {
       const asked: string[] = [];
       await page.render(tabView(asked));
       await openRowMenu();
-      expect(ids()).toEqual(["pin", "new-agent-tab", "rename-tab", "close-tab"]);
+      expect(ids()).toEqual(["pin", "move-workspace", "new-agent-tab", "rename-tab", "close-tab"]);
       await act(async () => { menuItem("close-tab").click(); });
       expect(asked).toEqual([`closeTabOf local ${paneId}`]);
     });
@@ -189,7 +190,7 @@ describe("AgentSidebar phone sheet live row", () => {
       try {
         await page.render(tabView([], { renames: false }));
         await openRowMenu();
-        expect(ids()).toEqual(["unlock", "new-agent-tab"]);
+        expect(ids()).toEqual(["unlock", "move-workspace", "new-agent-tab"]);
       } finally {
         await act(async () => { setSidebarPins([]); });
       }

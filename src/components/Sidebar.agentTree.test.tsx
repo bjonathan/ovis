@@ -229,6 +229,7 @@ describe("Settings > Appearance > Agents under workspaces (#773)", () => {
       if (key === "selectPane") return (id: string) => { selected.push(id); };
       if (key === "renameTabOf" || key === "closeTabOf") return watching ? null : ({ machineId, paneId }: { machineId: string; paneId: string }) => { asked.push(`${String(key)} ${machineId} ${paneId}`); };
       if (key === "openNewTab") return ({ machineId, workspaceId }: { machineId: string; workspaceId: string }) => { asked.push(`openNewTab ${machineId} ${workspaceId}`); };
+      if (key === "moveTabToWorkspace") return async ({ machineId, tabId, workspaceId, notice }: { machineId: string; tabId: string; workspaceId: string; notice?: boolean }) => { asked.push(`moveTabToWorkspace ${machineId} ${tabId} ${workspaceId} ${notice}`); };
       return () => {};
     } }) as AppActions;
     const drawWith = async (actionsShown: AppActions, watching = false): Promise<void> => {
@@ -250,13 +251,18 @@ describe("Settings > Appearance > Agents under workspaces (#773)", () => {
     it("offers the agent's tab items from its ⋯ and right-click, aimed at that row's pane and workspace", async () => {
       await drawWith(tabActions());
       await openMenu("api:codex");
-      expect(items().map((node) => node.getAttribute("data-item"))).toEqual(["new-agent-tab", "rename-tab", "close-tab"]);
+      expect(items().map((node) => node.getAttribute("data-item"))).toEqual(["move-workspace", "new-agent-tab", "rename-tab", "close-tab"]);
       await act(async () => item("rename-tab").click());
       await openMenu("api:codex");
       await act(async () => item("close-tab").click());
       await openMenu("api:codex");
       await act(async () => item("new-agent-tab").click());
-      expect(asked).toEqual(["renameTabOf local api:codex", "closeTabOf local api:codex", "openNewTab local api"]);
+      // Move to workspace… turns the menu into the workspaces the one-pane tab can go to, as the tab row's does
+      await openMenu("api:codex");
+      await act(async () => item("move-workspace").click());
+      expect(items().map((node) => node.getAttribute("data-item"))).toEqual(["workspace:web"]);
+      await act(async () => item("workspace:web").click());
+      expect(asked).toEqual(["renameTabOf local api:codex", "closeTabOf local api:codex", "openNewTab local api", "moveTabToWorkspace local api:t2 web true"]);
       // the row's own pick is untouched: the menu selects nothing itself
       expect(selected).toEqual([]);
     });
@@ -274,7 +280,7 @@ describe("Settings > Appearance > Agents under workspaces (#773)", () => {
         await drawWith(tabActions());
         const row = page.one('li[data-agent-pane="web:pi"]');
         await act(async () => { row.dispatchEvent(new page.window.MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }) as unknown as Event); });
-        expect(items().map((node) => node.getAttribute("data-item"))).toEqual(["new-agent-tab", "rename-tab", "close-tab"]);
+        expect(items().map((node) => node.getAttribute("data-item"))).toEqual(["move-workspace", "new-agent-tab", "rename-tab", "close-tab"]);
         await act(async () => item("rename-tab").click());
         expect(asked).toEqual(["renameTabOf local web:pi"]);
       } finally {
@@ -294,7 +300,14 @@ describe("Settings > Appearance > Agents under workspaces (#773)", () => {
       setSidebarPins([]);
       await drawWith(tabActions(true), true);
       await openMenu("api:codex");
-      expect(items().map((node) => [node.getAttribute("data-item"), node.getAttribute("aria-disabled")])).toEqual([["new-agent-tab", "true"]]);
+      expect(items().map((node) => [node.getAttribute("data-item"), node.getAttribute("aria-disabled")])).toEqual([["move-workspace", "true"], ["new-agent-tab", "true"]]);
+    });
+
+    it("says how many panes a split tab's Close takes, and offers it no Move, as herdr moves a tab only as its one pane", async () => {
+      await drawWith(tabActions());
+      await openMenu("api:claude");
+      expect(items().map((node) => node.getAttribute("data-item"))).toEqual(["new-agent-tab", "rename-tab", "close-tab"]);
+      expect(item("close-tab").textContent).toContain("Close tab (2 panes)");
     });
   });
 });
