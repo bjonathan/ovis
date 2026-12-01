@@ -253,7 +253,9 @@ export function Sidebar({ snapshot, online, selectedPaneId, actions, watching = 
   const t = useT();
   const { settings } = useSettings();
   const twoLine = settings.sidebarRows === "two";
-  const agentTree = settings.sidebarAgentTree;
+  // Settings → Appearance → Agents under workspaces, and always with the sidebar switch's Workspaces: that list alone
+  // would show no agent at all, where Better Sidebar's Spaces tab lists what runs under each space
+  const agentTree = settings.sidebarAgentTree || settings.sidebarLists === "workspaces";
   const machineId = useMachineId();
   const pressPane = useContext(PanePressContext);
   // what the PC's herdr answers for its workspaces (lib/machineContext.tsx): herdr-core has no worktrees, and

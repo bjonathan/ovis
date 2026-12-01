@@ -135,6 +135,8 @@ export interface AgentSidebarProps {
   foldRequest?: { folded: boolean; seq: number } | null;
   listId?: string;
   onSelect(machineId: string, paneId: string): void;
+  /** the sidebar's only list (the switch's Agents): no heading, never folded, its agents in state groups */
+  alone?: boolean;
 }
 
 function rowTitle({ pane, agent }: AgentRow["entry"]): string {
@@ -253,7 +255,7 @@ function initialFold(): boolean {
 }
 interface PinMenu { key: string; anchor: HTMLElement; point?: { x: number; y: number }; previousFocus?: HTMLElement | null }
 
-export function AgentSidebar({ machines, selectedMachineId, selectedPaneId, stateWord, watching = false, foldRequest = null, listId: givenListId, onSelect }: AgentSidebarProps) {
+export function AgentSidebar({ machines, selectedMachineId, selectedPaneId, stateWord, watching = false, foldRequest = null, listId: givenListId, onSelect, alone = false }: AgentSidebarProps) {
   const t = useT();
   const [now, setNow] = useState(() => Date.now());
   const ownListId = useId();
@@ -270,7 +272,9 @@ export function AgentSidebar({ machines, selectedMachineId, selectedPaneId, stat
   const activity = useSidebarActivity();
   // Settings → Agents order: herdr's order, or Activity across PCs using the hub's change times;
   // the pinned rows stand first, in the order they were pinned (lib/agentRoster.ts)
-  const byActivity = settings.agentOrder === "activity" && !settings.agentGroups;
+  // Settings → Agents order's By state, or the list alone (the switch's Agents)
+  const stateGroups = settings.agentGroups || alone;
+  const byActivity = settings.agentOrder === "activity" && !stateGroups;
   const roster = useMemo(() => agentRoster(machines, { byActivity, seqs: activity.seqs, pinned }), [machines, byActivity, activity, pinned]);
   const allRows = useMemo(() => [...roster.pinned, ...roster.rest], [roster]);
   const { filter } = useSidebarFilter();
@@ -290,9 +294,9 @@ export function AgentSidebar({ machines, selectedMachineId, selectedPaneId, stat
   }), [settings.agentGroupSort, settings.sidebarRows, rowStatus, activity]);
   const groupNames = settings.agentNamedGroups ? settings.agentGroupNames : [];
   const named = useMemo(() => groupNames.length === 0 ? null : splitNamedGroups(parts.people, settings.agentGroupOf, groupNames, allRows)
-    .map(({ name, rows: groupRows }) => ({ name, rows: settings.agentGroups ? byState(groupRows).flatMap((group) => group.rows) : groupRows })),
-  [groupNames, settings.agentGroupOf, settings.agentGroups, parts, allRows, byState]);
-  const groups = useMemo(() => !settings.agentGroups || named !== null ? null : byState(parts.people), [settings.agentGroups, named, parts, byState]);
+    .map(({ name, rows: groupRows }) => ({ name, rows: stateGroups ? byState(groupRows).flatMap((group) => group.rows) : groupRows })),
+  [groupNames, settings.agentGroupOf, stateGroups, parts, allRows, byState]);
+  const groups = useMemo(() => !stateGroups || named !== null ? null : byState(parts.people), [stateGroups, named, parts, byState]);
   const compact = settings.sidebarRows === "one";
   const restingFold = compact && settings.agentOrder === "waiting";
   const [restingOpen, setRestingOpen] = useState(() => { try { return window.localStorage.getItem(RESTING_OPEN_KEY) === "1"; } catch { return false; } });
@@ -337,7 +341,7 @@ export function AgentSidebar({ machines, selectedMachineId, selectedPaneId, stat
     setBackgroundFilterFold(null);
     setRestingFilterOpen(null);
   }, [filter.active]);
-  const folded = filter.active ? filterFold ?? (collapsed && rows.length === 0) : collapsed;
+  const folded = alone ? false : filter.active ? filterFold ?? (collapsed && rows.length === 0) : collapsed;
   const backgroundFolded = filter.active ? backgroundFilterFold ?? false : backgroundCollapsed;
   const restingShown = filter.active ? restingFilterOpen ?? true : restingOpen;
   const readerKey = [filter.query, restingShown, selectedMachineId, selectedPaneId, ...pinned].join("\n");
@@ -709,7 +713,7 @@ export function AgentSidebar({ machines, selectedMachineId, selectedPaneId, stat
   };
   const oneLine = settings.sidebarRows === "one";
   return <section ref={sectionRef} onPointerEnter={() => setPointerIn(true)} onPointerLeave={() => setPointerIn(false)} onTouchEnd={holdAfterTouch} onTouchCancel={holdAfterTouch} onFocus={(event) => { setFocusIn(true); heldFocus.current = event.target; }} onBlur={(event) => { forgetFocus(event.target); if (!(typeof Node === "function" && event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) setFocusIn(false); }} className={`agents-sidebar${folded ? " is-collapsed" : ""}${rows.length === 0 ? " is-empty" : ""}${oneLine ? " is-one-line is-compact" : ""}`} aria-label={t("Agents")}>
-    <button type="button" className="agent-section-toggle sidebar-section-label" aria-expanded={!folded} aria-controls={listId} onClick={() => {
+    {!alone && <button type="button" className="agent-section-toggle sidebar-section-label" aria-expanded={!folded} aria-controls={listId} onClick={() => {
       if (filter.active) { setFilterFold(!folded); return; }
       setCollapsed(!collapsed);
       try { window.localStorage.setItem(FOLD_KEY, collapsed ? "0" : "1"); } catch {}
@@ -717,7 +721,7 @@ export function AgentSidebar({ machines, selectedMachineId, selectedPaneId, stat
       {folded ? <ChevronRight className="agent-section-caret" aria-hidden="true" /> : <ChevronDown className="agent-section-caret" aria-hidden="true" />}
       <span>{t("Agents")}</span>
       {allRows.length > 0 && !compact && <span className="agent-section-count">{allRows.length}</span>}
-    </button>
+    </button>}
     <div ref={listRef} className="agent-list-contents" id={listId} hidden={folded}>
       <p className={shownEmpty === null ? "visually-hidden" : "agent-empty"} role="status">{shownEmpty}</p>
       {rows.length > 0 && <>
