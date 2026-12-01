@@ -89,6 +89,13 @@ describe("an agent row's own items under its workspace (#4250)", () => {
     expect(ids()[0]).toBe("unpin");
   });
 
+  it("offers Stop agents it called where the agent's ACP children still take its work, as the Agents list does", async () => {
+    const child = { ...pane("api:child", "api", { agent: "claude" }), acp_child: true as const, parent_pane_id: "api:claude" };
+    await mount({ machine: pc({ snapshot: { ...snapshot, panes: [...snapshot.panes, child] } }) });
+    await openMenu("api:claude");
+    expect(item("stop-called").textContent).toContain("(1)");
+  });
+
   it("holds a read-only PC's agent rows to what its device may do there, as the Agents list does: the tab's items disabled, no Close", async () => {
     await mount({ machine: pc({ view_only: true } as Partial<Machine>) });
     await openMenu("api:claude");

@@ -6,7 +6,6 @@ import { paneStorageId } from "../../shared/machines.ts";
 import { paneTokenValues } from "../../shared/pane-tokens.ts";
 import type { AgentStatus, HerdrPane, HerdrWorkspace, PaneContext, PlanSummary, TabInfo } from "../../shared/protocol.ts";
 import { currentAgentRowTokens, subscribeAgentRowTokens } from "../lib/agentRowTokens.ts";
-import { holdAcpChildren } from "../lib/api.ts";
 import { useT } from "../lib/i18n.ts";
 import { useAnnouncedText } from "../lib/useAnnouncedText.ts";
 import { useEdgeFades } from "../lib/useEdgeFades.ts";
@@ -200,7 +199,6 @@ function groupLabel(group: AgentGroup, t: (key: string) => string): string {
 
 const DRAWER_QUERY = "(max-width: 768px)";
 const FOLD_KEY = "ovis:agents-collapsed";
-const STOP_ERROR_MS = 5000;
 
 const RESTING_OPEN_KEY = "ovis:agents-resting-open";
 
@@ -623,18 +621,6 @@ export function AgentSidebar({ machines, selectedMachineId, selectedPaneId, stat
   const menuShown = menuRow === undefined ? null : describe(menuRow);
   // a phone has no tooltip: its sheet says a blocked agent's whole reason, as the row's tooltip does
   const menuBlocked = menuRow !== undefined && menuShown?.online && activity.status(menuRow.machine.id, menuRow.entry.pane) === "blocked" ? blockedNote(menuRow.entry.pane, t) : null;
-  // the ACP children the menu's agent started that still take new work from it: a person's Stop holds them all
-  const menuCalled = menuRow === undefined ? 0 : (menuRow.machine.snapshot?.panes ?? []).filter((pane) => pane.acp_child === true && pane.acp_hold === undefined && pane.parent_pane_id === menuRow.entry.pane.pane_id).length;
-  const [stopError, setStopError] = useState<string | null>(null);
-  useEffect(() => {
-    if (stopError === null) return;
-    const timer = window.setTimeout(() => setStopError(null), STOP_ERROR_MS);
-    return () => window.clearTimeout(timer);
-  }, [stopError]);
-  const stopCalled = (row: AgentRow): void => {
-    const failed = t("Some agents it called were not stopped. Try again.");
-    void holdAcpChildren(row.entry.pane.pane_id, row.machine.id).then(({ failed: panes }) => { if (panes.length > 0) setStopError(failed); }, () => setStopError(failed));
-  };
   const toggleGroupFold = (name: string): void => {
     const next = groupFolds.includes(name) ? groupFolds.filter((held) => held !== name) : [...groupFolds, name];
     setGroupFolds(next);
@@ -758,7 +744,7 @@ export function AgentSidebar({ machines, selectedMachineId, selectedPaneId, stat
         </ul>}
       </>}
     </div>
-    {stopError !== null && <p className="sidebar-inline-error" role="alert">{stopError}</p>}
+    {ownMenu.stopError !== null && <p className="sidebar-inline-error" role="alert">{ownMenu.stopError}</p>}
     {menu?.workspaces && menuRow && tabActions && <RowMenu key="workspaces" anchor={menu.anchor} point={menu.point} restoreFocusTo={menu.previousFocus} title={t("Move {tab} to", { tab: describe(menuRow).title })} onClose={closeMenu}
       header={<span className="row-menu-target"><span className="row-menu-target-name">{t("Move {tab} to", { tab: describe(menuRow).title })}</span></span>}
       items={agentTabMoveItems(moveTargets(menuRow), (workspaceId) => { void tabActions.moveTabToWorkspace({ machineId: menuRow.machine.id, tabId: menuRow.entry.pane.tab_id, workspaceId, notice: true }).catch(() => undefined); })} />}
@@ -768,7 +754,6 @@ export function AgentSidebar({ machines, selectedMachineId, selectedPaneId, stat
         pin: () => runPin(menu),
         // a named group folded shut opens when an agent moves into it, so the agent stays in sight
         grouped: (name) => { if (groupFolds.includes(name)) toggleGroupFold(name); },
-        stopCalled: { count: menuCalled, run: () => stopCalled(menuRow) },
       }))} />}
   </section>;
 }
