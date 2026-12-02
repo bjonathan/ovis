@@ -5,7 +5,7 @@ import { openPage, type Page } from "../lib/page.fixture.ts";
 import type { Machine } from "../../shared/machines.ts";
 import type { PaneInfo, SessionSnapshot, WorkspaceInfo } from "../../shared/protocol.ts";
 import type { AppActions } from "../lib/actions.ts";
-import { SettingsProvider } from "../lib/settings.ts";
+import { SettingsProvider, SIDEBAR_LISTS_STORAGE_KEY } from "../lib/settings.ts";
 import { MachineSidebar } from "./MachineSidebar.tsx";
 
 const actions = new Proxy({}, { get: () => () => {} }) as AppActions;
@@ -102,6 +102,22 @@ it("steps with Down and Up through every shown row, across PCs and on into the A
   expect(up).toEqual(["api:claude", "docs", "web", "api"]);
   expect(await press("ArrowUp")).toBe(false);
   expect(focused()).toBe("api");
+});
+
+it("steps through the agents under their workspace, as the switch's Workspaces lists them", async () => {
+  laidOut();
+  page.window.localStorage.setItem(SIDEBAR_LISTS_STORAGE_KEY, JSON.stringify("workspaces"));
+  await mount([desk]);
+  await act(async () => workspaceRow("api").focus());
+  const row = () => document.activeElement?.closest("li[data-agent-pane]")?.getAttribute("data-agent-pane") ?? focused();
+  const down: (string | null)[] = [];
+  for (let step = 0; step < 3; step++) {
+    expect(await press("ArrowDown")).toBe(true);
+    down.push(row());
+  }
+  expect(down).toEqual(["api:claude", "web", "web:pi"]);
+  expect(await press("ArrowUp")).toBe(true);
+  expect(row()).toBe("web");
 });
 
 it("passes over the agent row of a PC that is off, which cannot take the focus", async () => {

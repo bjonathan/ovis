@@ -4187,8 +4187,10 @@ Alert rows of the table above from the `--droplet-*` roles in `src/styles.css`.
   list alone has no heading of its own, since the switch names it, so it never folds, and it lists
   its agents in their state groups (Needs you, Working, Done, Idle, their headings in the state
   colors) whatever Settings → Agents order says, as T3 Code's thread list does (named groups, when
-  Settings has them, stand in for the state groups, as they do in By state); PC rows and their
-  states show in All and Workspaces (#5131).
+  Settings has them and hold an agent, stand in for the state groups, as they do in By state); PC rows and their
+  states show in All and Workspaces, while Agents alone keeps what only those rows said in sight: a PC waiting
+  for its first Connect stands above the agents with its notice, and a lost connection's error and Retry take
+  the list's top, as with the inbox shown. Each tab is a finger's width on a coarse pointer (#5131).
 - While the tree is on, a workspace row with agents under it is a fold (#3771), as a project row is in
   the Codex app and T3 Code: a click, Enter or Space folds or unfolds what hangs under it and opens
   nothing (the agent rows open panes), so a phone's drawer stays open while one folds a way to the

@@ -293,9 +293,13 @@ export function AgentSidebar({ machines, selectedMachineId, selectedPaneId, stat
     seqs: activity.seqs,
   }), [settings.agentGroupSort, settings.sidebarRows, rowStatus, activity]);
   const groupNames = settings.agentNamedGroups ? settings.agentGroupNames : [];
-  const named = useMemo(() => groupNames.length === 0 ? null : splitNamedGroups(parts.people, settings.agentGroupOf, groupNames, allRows)
-    .map(({ name, rows: groupRows }) => ({ name, rows: stateGroups ? byState(groupRows).flatMap((group) => group.rows) : groupRows })),
-  [groupNames, settings.agentGroupOf, stateGroups, parts, allRows, byState]);
+  const named = useMemo(() => {
+    if (groupNames.length === 0) return null;
+    const split = splitNamedGroups(parts.people, settings.agentGroupOf, groupNames, allRows)
+      .map(({ name, rows: groupRows }) => ({ name, rows: stateGroups ? byState(groupRows).flatMap((group) => group.rows) : groupRows }));
+    // no agent in a named group: the state groups stand, rather than one list with no heading at all
+    return stateGroups && split.every((group) => group.name === null) ? null : split;
+  }, [groupNames, settings.agentGroupOf, stateGroups, parts, allRows, byState]);
   const groups = useMemo(() => !stateGroups || named !== null ? null : byState(parts.people), [stateGroups, named, parts, byState]);
   const compact = settings.sidebarRows === "one";
   const restingFold = compact && settings.agentOrder === "waiting";

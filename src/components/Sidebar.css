@@ -1169,6 +1169,10 @@ button.sidebar-section-label:focus-visible { outline-offset: calc(var(--ring-off
   font-variant-numeric: tabular-nums;
 }
 /* a narrower sidebar (the drag handle goes down to 240px) or a longer language: tighter tabs before an ellipsis */
+/* a finger's width as well as height (--touch-target), as a segmented option has */
+@media (pointer: coarse) {
+  .sidebar-lists-option { min-width: var(--touch-target); justify-content: center; }
+}
 @container (max-width: 300px) {
   .sidebar-lists-option { gap: var(--space-1); padding: 0 var(--space-1-5); }
 }
@@ -1184,3 +1188,6 @@ button.sidebar-section-label:focus-visible { outline-offset: calc(var(--ring-off
 .sidebar-shell.is-agents-only > .agents-sidebar { flex: 1 1 auto; min-height: 0; max-height: none; }
 /* the PCs list stays mounted out of sight: its branch labels feed the filter and its edge fades keep their list */
 .sidebar-shell.is-agents-only > .pcs-sidebar { display: none; }
+/* a PC waiting for its first Connect, its notice above the agents since its row is out of sight */
+.sidebar-alone-pc { flex: none; --machine-indent: var(--side-gutter); }
+.sidebar-alone-pc-name { margin: var(--space-2) var(--side-gutter) var(--space-1); color: var(--text-dim); font-size: var(--fs-sm); }

@@ -74,6 +74,12 @@ describe("the switch atop the sidebar: All, Workspaces or Agents", () => {
     expect(plus()?.disabled).toBe(false);
   });
 
+  it("keeps the state groups on Agents alone while named groups exist but hold none of its agents", async () => {
+    page.window.localStorage.setItem("ovis:settings", JSON.stringify({ agentNamedGroups: true, agentGroupNames: ["Project"] }));
+    await mount();
+    expect([...page.window.document.querySelectorAll(".agents-sidebar .agent-group-label")].map((label) => label.getAttribute("data-group"))).toEqual(["working", "idle"]);
+  });
+
   it("starts the new agent in the open pane's workspace, with the same target as that workspace row's New tab with agent…", async () => {
     await mount();
     await act(async () => { plus()!.click(); });
@@ -111,6 +117,19 @@ describe("the switch atop the sidebar: All, Workspaces or Agents", () => {
     });
     expect([...page.window.document.querySelectorAll(".agents-sidebar li[data-pane]")].map((row) => row.getAttribute("data-pane"))).toEqual(["web:pi"]);
     expect(page.window.document.querySelector(".sidebar-shell > .sidebar-filter-empty")?.textContent).toContain("No agents match");
+  });
+
+  it("keeps a PC waiting for its first Connect in sight on Agents alone, where its row is not", async () => {
+    const setups: string[] = [];
+    page.window.localStorage.setItem(SIDEBAR_LISTS_STORAGE_KEY, JSON.stringify("agents"));
+    const lab = { ...pc("disconnected"), id: "lab", kind: "ssh", name: "Lab", snapshot: null, action_required: "connect" } as unknown as Machine;
+    await page.render(createElement(SettingsProvider, null, createElement(MachineSidebar, {
+      machines: [pc(), lab], selectedMachineId: "local", selectedPaneId: null, activity, actions,
+      onSelect: () => {}, onNew: () => {}, onSetup: (machine: Machine) => { setups.push(machine.id); }, onUsageLogin: () => {},
+    })));
+    expect([...page.window.document.querySelectorAll(".sidebar-shell > .sidebar-alone-pc")].map((notice) => notice.getAttribute("aria-label"))).toEqual(["Lab"]);
+    await act(async () => { page.one<HTMLButtonElement>(".sidebar-shell > .sidebar-alone-pc .machine-action .btn-primary").click(); });
+    expect(setups).toEqual(["lab"]);
   });
 
   const pressed = () => [...page.window.document.querySelectorAll(".sidebar-lists-option")].map((button) => [button.textContent, button.getAttribute("aria-pressed")]);

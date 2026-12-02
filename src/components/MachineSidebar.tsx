@@ -240,8 +240,9 @@ export function MachineSidebar(props: Props) {
   const stepRows = (event: KeyboardEvent<HTMLDivElement>) => {
     if ((event.key !== "ArrowUp" && event.key !== "ArrowDown") || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     const target = event.target as HTMLElement;
-    if (!target.matches(".workspace-select, .agent-select")) return;
-    const rows = [...(shell.current?.querySelectorAll<HTMLElement>(".workspace-select, .agent-select:not([disabled])") ?? [])].filter((row) => row.getClientRects().length > 0);
+    // the agents under a workspace too (Agents under workspaces, and the switch's Workspaces), between the rows they hang from
+    if (!target.matches(".workspace-select, .workspace-agent-select, .agent-select")) return;
+    const rows = [...(shell.current?.querySelectorAll<HTMLElement>(".workspace-select, .workspace-agent-select:not([disabled]), .agent-select:not([disabled])") ?? [])].filter((row) => row.getClientRects().length > 0);
     const next = rows[rows.indexOf(target) + (event.key === "ArrowDown" ? 1 : -1)];
     if (!next) return;
     event.preventDefault();
@@ -318,6 +319,11 @@ export function MachineSidebar(props: Props) {
         keep their list), so the note when the filter keeps no agent and the desktop app's Sign in again stand here */}
     {agentsOnly && <p className={noMatchWords === null ? "visually-hidden" : "tree-state sidebar-filter-empty"} role="status">{noMatchWords}</p>}
     {agentsOnly && keyPcs.signInAgain !== null && <DesktopSignInAgain key={keyPcs.signInAgain.sign_in_id} session={keyPcs.signInAgain} />}
+    {/* a PC waiting for its first Connect has no notice but its row's (machineNotice.ts), out of sight here: it stands above the agents */}
+    {agentsOnly && props.machines.filter((machine) => machine.action_required === "connect").map((machine) => <section key={machine.id} className="sidebar-alone-pc" aria-label={machine.name}>
+      <p className="sidebar-alone-pc-name">{machine.name}</p>
+      <MachineActionNotice machine={machine} onSetup={props.onSetup} />
+    </section>)}
     {(settings.agentGroups || agentsOnly) && !workspacesOnly && agentList}
     {settings.agentGroups && !workspacesOnly && !agentsOnly && <SidebarSplit shell={shell} order={order} split={splits[order]} controls={agentsListId} onSplit={changeSplit} onFold={foldSections} />}
     <section className="pcs-sidebar" aria-label={t("PCs")}>
