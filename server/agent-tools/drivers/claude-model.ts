@@ -69,9 +69,22 @@ export function initializeModels(stdout: string): ClaudeModelInfo[] | null {
     const answer = message as { type?: unknown; response?: { response?: { models?: unknown } } } | null;
     if (answer?.type !== "control_response") continue;
     const models = answer.response?.response?.models;
-    return Array.isArray(models) ? models.filter((model): model is ClaudeModelInfo => typeof model?.value === "string") : null;
+    return Array.isArray(models) ? models.flatMap(modelInfo) : null;
   }
   return null;
+}
+
+/** One model of Claude's answer with only the fields of the shape read here: a field of another shape is left out, a model without a `value` too. */
+function modelInfo(model: unknown): ClaudeModelInfo[] {
+  const { value, resolvedModel, displayName, description, supportedEffortLevels } = (model ?? {}) as Record<string, unknown>;
+  if (typeof value !== "string") return [];
+  return [{
+    value,
+    ...typeof resolvedModel === "string" && { resolvedModel },
+    ...typeof displayName === "string" && { displayName },
+    ...typeof description === "string" && { description },
+    ...Array.isArray(supportedEffortLevels) && { supportedEffortLevels: supportedEffortLevels.filter((level): level is string => typeof level === "string") },
+  }];
 }
 
 async function askClaude(): Promise<ClaudeModelInfo[] | null> {
@@ -104,26 +117,37 @@ export interface ClaudeModelSources {
   reported(): Promise<{ model: string | null; effort: string | null }>;
   /** types one line of Claude's own into the pane, or the refusal where it is not at rest at an empty prompt */
   type(text: string): Promise<Refusal | null>;
+  /**
+   * Answers Claude's confirmation of a switch to `label` through its prompt card, only the dialog `card` (any, while
+   * null): the card answered and whether that answer was final, or null where no such dialog shows (prompt.ts
+   * confirmClaudeModelSwitch).
+   */
+  confirm?(label: string, card: string | null): Promise<{ card: string; answered: boolean } | null>;
   readonly confirmMs?: number;
 }
 
 /** The model controls of the Claude Code in a terminal pane, from its sources. */
 export function claudeModelControl(sources: ClaudeModelSources): ModelControl {
-  // a transcript read that is not ready yet (ConversationReadPending) says nothing of the change
-  const reported = () => sources.reported().catch(() => null);
+  // a transcript read that is not ready yet (ConversationReadPending) says nothing of the change, nor takes back what
+  // the last read that answered gave (a change it confirmed, read again right after)
+  let last: { model: string | null; effort: string | null } | null = null;
+  const reported = () => sources.reported().then((now) => (last = now), () => null);
   return {
     read: async (): Promise<PaneModelState | null> => {
       const listed = await sources.offered();
-      // a list Claude did not give is a failed read, to be tried again, not a pane with nothing to pick
-      if (listed === null) throw new Error("Claude Code did not list its models");
+      // a list Claude did not give (it did not start, or did not answer in time) leaves its terminal the place to pick:
+      // Claude is asked again once MISSED_MS passed, and the pill reads again as the pane moves
+      if (listed === null) return null;
       const offered = claudeChoices(listed);
-      const now = await sources.reported();
+      // a transcript not read yet names no model in force: the list stands without one
+      const now = await reported() ?? last ?? { model: null, effort: null };
       const levels = now.model === null ? [] : offered.get(now.model)?.levels ?? [];
       if (offered.size < 2 && levels.length === 0) return null;
       return { via: "claude", models: [...offered.values()].map(({ choice }) => choice), efforts: levels.map((level) => ({ id: level, label: level })), current: now };
     },
     change: async (change: ModelChange): Promise<void> => {
-      if ("model" in change && !claudeChoices(await sources.offered() ?? []).has(change.model)) throw new ModelChangeFailed("Claude Code does not offer that model now");
+      const choice = "model" in change ? claudeChoices(await sources.offered() ?? []).get(change.model) : undefined;
+      if ("model" in change && choice === undefined) throw new ModelChangeFailed("Claude Code does not offer that model now");
       const asked = "model" in change ? change.model : change.effort;
       const says = (now: { model: string | null; effort: string | null } | null) => now !== null && ("model" in change ? now.model : now.effort) === asked;
       // a value read after the command can confirm it only against one read before it
@@ -133,9 +157,24 @@ export function claudeModelControl(sources: ClaudeModelSources): ModelControl {
       const refused = await sources.type("model" in change ? `/model ${change.model}` : `/effort ${change.effort}`);
       if (refused) throw new ModelChangeFailed(NOT_TYPED[refused.error.code] ?? refused.error.message);
       const deadline = Date.now() + (sources.confirmMs ?? CONFIRM_MS);
+      // the confirmation dialog this pick saw first, and whether it is settled: answered, or gone unanswered (the
+      // person answered it in the terminal: a dialog that shows after that is theirs, not this pick's)
+      let card: string | null = null;
+      let settled = false;
+      // the last look found the dialog still open, unanswered: only then does the terminal still ask
+      let asking = false;
       for (;;) {
         if (says(await reported())) return;
-        if (Date.now() >= deadline) throw new ModelChangeFailed("Claude Code did not confirm the change; check its terminal");
+        if (!settled && choice && sources.confirm) {
+          const seen = await sources.confirm(choice.choice.label, card);
+          settled = seen === null ? card !== null : seen.answered;
+          asking = seen !== null && !seen.answered;
+          if (seen !== null) card = seen.card;
+          if (seen?.answered) continue; // delivery is not proof that Claude applied the change
+        }
+        if (Date.now() >= deadline) throw new ModelChangeFailed(asking
+          ? "Claude Code asks you to confirm the model switch in its terminal"
+          : "Claude Code did not confirm the change; check its terminal");
         await Bun.sleep(POLL_MS);
       }
     },
