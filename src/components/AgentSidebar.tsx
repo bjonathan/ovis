@@ -304,9 +304,10 @@ export function AgentSidebar({ machines, selectedMachineId, selectedPaneId, stat
     if (groupNames.length === 0) return null;
     const split = splitNamedGroups(parts.people, settings.agentGroupOf, groupNames, allRows)
       .map(({ name, rows: groupRows }) => ({ name, rows: stateGroups ? byState(groupRows).flatMap((group) => group.rows) : groupRows }));
-    // no agent in a named group: the state groups stand, rather than one list with no heading at all
-    return stateGroups && split.every((group) => group.name === null) ? null : split;
-  }, [groupNames, settings.agentGroupOf, stateGroups, parts, allRows, byState]);
+    // the list alone (the switch's Agents) with no agent in a named group: its state groups stand, rather than one list with
+    // no heading at all; By state keeps that one list as before
+    return alone && split.every((group) => group.name === null) ? null : split;
+  }, [groupNames, settings.agentGroupOf, stateGroups, alone, parts, allRows, byState]);
   const groups = useMemo(() => !stateGroups || named !== null ? null : byState(parts.people), [stateGroups, named, parts, byState]);
   const compact = settings.sidebarRows === "one";
   const restingFold = compact && settings.agentOrder === "waiting";

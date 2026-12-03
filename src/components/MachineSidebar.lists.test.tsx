@@ -192,4 +192,13 @@ describe("the switch atop the sidebar: All, Workspaces or Agents", () => {
     expect(page.window.document.querySelector(".sidebar-shell")?.classList.contains("is-agents-only")).toBe(false);
     expect([...page.window.document.querySelectorAll(".pcs-sidebar li[data-agent-pane]")].map((row) => row.getAttribute("data-agent-pane")).sort()).toEqual(["api:claude", "web:pi"]);
   });
+
+  it("leaves By state as before with the switch off: named groups holding none of the agents keep one list", async () => {
+    page.window.localStorage.removeItem(SIDEBAR_LIST_SWITCH_STORAGE_KEY);
+    page.window.localStorage.setItem("ovis:settings", JSON.stringify({ agentNamedGroups: true, agentGroupNames: ["Project"] }));
+    page.window.localStorage.setItem("ovis:agent-groups", "true");
+    await mount({ lists: "agents" });
+    expect(page.window.document.querySelectorAll(".agents-sidebar .agent-group-label").length).toBe(0);
+    expect([...page.window.document.querySelectorAll(".agents-sidebar li[data-pane]")].map((row) => row.getAttribute("data-pane")).sort()).toEqual(["api:claude", "web:pi"]);
+  });
 });
