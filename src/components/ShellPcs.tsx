@@ -11,7 +11,7 @@ import type { RelayDeviceStore, ShellDeviceStore } from "../lib/relay/device.ts"
 import type { createPcSweep as createPcSweepType } from "../lib/relay/pcSweep.ts";
 import { StatusDot } from "./StatusDot.tsx";
 
-interface ShellPc { readonly server_id: string; readonly name: string | null }
+interface ShellPc { readonly server_id: string; readonly name: string | null; readonly relay?: string }
 interface Sweep { readonly status: ReadonlyMap<string, PcStatus>; readonly check: () => Promise<void>; readonly checkOne: (serverId: string) => Promise<void>; readonly stop: () => void }
 
 /** What the sidebar's list reads and checks with: this device's pairings, the front page's sweep and the key's id. */
@@ -39,7 +39,8 @@ export function shellPcRows<T extends { readonly server_id: string; readonly dev
  * above, and the account's PCs it is adding (`accountRows`, SidebarAccountPcs.tsx) are rows of their own there.
  */
 export function unlistedShellPcs<T extends { readonly server_id: string }>(pcs: readonly T[], listed: readonly Pick<Machine, "server_id" | "relay" | "view_only">[], accountRows: readonly string[] = []): readonly T[] {
-  // a PC the page's PC only watches keeps this device's own link: on its own page this device may drive it
+  // A watched PC keeps this device's own link. The own desktop window's roster has already removed
+  // view_only for its own_window_drives PCs, so it lists those in the tree instead.
   const ids = new Set([...listed.filter((machine) => machine.view_only !== true).flatMap((machine) => [machine.relay?.server_id, machine.server_id]), ...accountRows]);
   return pcs.some((pc) => ids.has(pc.server_id)) ? pcs.filter((pc) => !ids.has(pc.server_id)) : pcs;
 }
@@ -77,7 +78,7 @@ export function useShellPcs(on: boolean, shown: boolean, load: () => Promise<She
       const others = { ...store, list: async () => shellPcRows(await store.list(), here, keyIdOf) };
       const devices = await others.list();
       if (gone) return;
-      setPcs(devices.map((device) => ({ server_id: device.server_id, name: device.name ?? null })));
+      setPcs(devices.map((device) => ({ server_id: device.server_id, name: device.name ?? null, relay: device.relay })));
       sweep.current = createPcSweep(others, { active: () => !gone && visible.current, redraw: () => { if (!gone) redraw((n) => n + 1); } }, { pauseOutOfSight: true });
       // a PC forgotten in another tab since: its row goes instead of being checked
       forget.current = async (serverId) => {
@@ -97,8 +98,13 @@ export function useShellPcs(on: boolean, shown: boolean, load: () => Promise<She
 }
 
 /** What a row says of its PC: a re-check keeps what the last one found, so Check again stays where the focus is. */
-function shownOf(status: PcStatus | undefined): PcStatus | undefined {
+export function shownOf(status: PcStatus | undefined): PcStatus | undefined {
   return status?.kind === "checking" ? status.previous ?? status : status;
+}
+
+export function shellPcOff(status: PcStatus | undefined): boolean {
+  const shown = shownOf(status);
+  return shown?.kind === "offline" && shown.reason === "pc";
 }
 
 /** The rows: each opens its PC; one the relay found with nobody there reads Off, with Check again, and one no check settled offers Check again alone. */
@@ -110,7 +116,7 @@ export function ShellPcs({ pcs, status, recheck, tails }: ReturnType<typeof useS
     <ul className="shell-pcs" aria-label={t("Other PCs")}>
       {pcs.map((pc) => {
         const now = status.get(pc.server_id), shown = shownOf(now);
-        const off = shown?.kind === "offline" && shown.reason === "pc";
+        const off = shellPcOff(now);
         // a check that settled nothing (the relay could not be reached or turned this device away, which the sweep keeps
         // no finding for) or none yet: Check again, without calling the PC off
         const retry = shown === undefined || shown.kind === "offline";

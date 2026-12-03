@@ -1,4 +1,4 @@
-import { FAP_CALL_SCHEMAS, FAP_STREAM_SCHEMAS, fapCallName, isRecord, type FapCallName } from "../../shared/harness-tool.ts";
+import { BROWSER_CALLS, FAP_CALL_SCHEMAS, FAP_STREAM_SCHEMAS, fapCallName, isRecord, type FapCallName } from "../../shared/harness-tool.ts";
 import type { SessionRef, SessionState } from "../../shared/harness-contract.generated.ts";
 import { LineStream } from "./connections.ts";
 import { fail, fromRefusal, type Failure } from "./fap-errors.ts";
@@ -94,9 +94,12 @@ export function turnView(result: Json, files: Json | null): Json {
 }
 
 const quote = (text: string) => `'${text.replaceAll("'", `'\\''`)}'`;
-/** A command that prints the turn's events and exits after its end: arm it as a monitor (spec: Receipts and watching). */
+/**
+ * A command that prints the turn's events and exits after its end: arm it as a monitor (spec: Receipts and watching).
+ * OVIS_CLI: where a shell profile left `ovis` off the PATH (server/herdr-core/terminal-env.ts withTerminalCommand).
+ */
 export const watchCommand = (session: string, turn: string) =>
-  `ovis agent call events --params ${quote(JSON.stringify({ thread: session, until_idle: true, from_turn: turn }))}`;
+  `"\${OVIS_CLI:-ovis}" agent call events --params ${quote(JSON.stringify({ thread: session, until_idle: true, from_turn: turn }))}`;
 
 /** a receipt names files and a watch only where this PC sees the turn end: never for a child on another PC, or a device's */
 function receipt(port: FacePort, session: string, turn: string, delivery: string, ovis: Json): Json {
@@ -127,7 +130,7 @@ export function faceCalls(verbs: readonly string[]): FapCallName[] {
   if (has("model")) names.push("models", "thread_set_model", "thread_set_reasoning");
   if (has("report")) names.push("ovis_report");
   if (has("claim")) names.push("ovis_claim");
-  return names;
+  return [...names, ...BROWSER_CALLS.filter(has)];
 }
 
 const MAX_MESSAGE_BYTES = 32_768;
@@ -144,10 +147,15 @@ export const givenArgs = (args: unknown): unknown => isRecord(args) ? Object.fro
 /**
  * Why a face call cannot run as asked, or null (spec: Schema): a call Ovis does not offer is `unsupported` with
  * `details.op`, a parameter the call does not take is `invalid_arguments` with `details.unknown` and `details.accepted`.
+ * Content blocks (spec: Content) are the spec's own parameter Ovis does not take yet: `unsupported`, as the spec's host
+ * table asks of a host that leaves them out, with `details.param`.
  */
 export function callProblem(verb: unknown, args: unknown): Failure | null {
   const schema = verb === "events" ? FAP_STREAM_SCHEMAS.events : fapCallName(verb) ? FAP_CALL_SCHEMAS[verb] : null;
   if (!schema) return typeof verb === "string" && verb !== "" ? fail("unsupported", `Ovis does not offer ${verb}.`, "Call one of the calls scope lists.", { op: verb }) : fail("invalid_arguments", "Name a call.");
+  if ((verb === "thread_create" || verb === "thread_send") && isRecord(args) && Object.hasOwn(args, "content")) {
+    return fail("unsupported", "Ovis does not take content blocks yet.", "Send the text as message (thread_create: prompt), and name a file in it for anything else.", { op: verb, param: "content" });
+  }
   if (validArgs(schema, args)) return null;
   const accepted = Object.keys(schema.properties);
   const unknown = isRecord(args) ? Object.keys(args).filter(name => !accepted.includes(name)) : [];
@@ -368,6 +376,8 @@ export async function faceCall(name: FapCallName, params: Json, port: FacePort):
       const r = await port.exec("claim", { session, secret: params.secret });
       return refused(r) ? fromRefusal(r) : ok({ thread: session, ovis: body(r) });
     }
+    // an agent's calls, for the pane it runs in (hub.ts browse): a person's device has its own way to the browser
+    default: return fail("unsupported", `Ovis does not offer ${name} here.`, "Use the browser in Ovis's right panel.", { op: name });
   }
 }
 
