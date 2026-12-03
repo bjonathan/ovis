@@ -34,7 +34,7 @@ import "./Machines.css";
 import "./SidebarSections.css";
 import { t, useT } from "../lib/i18n.ts";
 import { asksChoice, FoundHerdrChoices } from "./FoundHerdrChoices.tsx";
-import { useSettings } from "../lib/settings.ts";
+import { shownSidebarLists, useSettings } from "../lib/settings.ts";
 import { useAnnouncedText } from "../lib/useAnnouncedText.ts";
 import { machineErrorText, saysHerdrAway, sshFailure } from "../lib/userError.ts";
 import { useMediaQuery } from "../lib/useMediaQuery.ts";
@@ -314,8 +314,9 @@ export function MachineSidebar(props: Props) {
   useEffect(() => { if (!drawerOpen) { setQuery(""); setFilterAsked(false); } }, [drawerOpen]);
   const loadingWords = useAnnouncedText(props.machines.length === 0 ? t("Loading PCs…") : null);
   const unanswered = props.machines.some((machine) => machine.snapshot === null);
-  // the switch atop the sidebar (DESIGN.md): both lists as before, or one of them alone at full height
-  const lists = settings.sidebarLists;
+  // the switch atop the sidebar, when Settings → Appearance turns it on (DESIGN.md): both lists as before, or one of them
+  // alone at full height; null while it is off
+  const lists = shownSidebarLists(settings);
   const agentsOnly = lists === "agents";
   const workspacesOnly = lists === "workspaces";
   // the + opens the new-tab dialog for the open agent's workspace, the same target as that workspace row's New tab with agent… (explicit,
@@ -356,7 +357,7 @@ export function MachineSidebar(props: Props) {
   const listChoices = [["all", t("All")], ["workspaces", t("Workspaces|sidebar lists")], ["agents", t("Agents")]] as const;
   const agentList = <AgentSidebar key="agents" foldRequest={agentsFold} listId={agentsListId} machines={props.machines} selectedMachineId={props.selectedMachineId} selectedPaneId={props.selectedPaneId} stateWord={(machine) => t(STATE_WORD[machine.state])} watching={props.watching} onSelect={props.onSelect} tabActions={props.actions} appLayout={props.appLayout} alone={agentsOnly} />;
   return <SidebarActivityProvider value={activity}><SidebarFilterProvider value={filterView}><div ref={shell} className={`sidebar-shell${agentsOnly ? " is-agents-only" : workspacesOnly ? " is-workspaces-only" : order === "agents" ? " is-agents-first" : ""}${hideAgentsList ? " is-agents-list-hidden" : ""}`} onBlur={onSidebarBlur} onKeyDown={stepRows}>
-    <div className="sidebar-lists">
+    {lists !== null && <div className="sidebar-lists">
       <div className="sidebar-lists-options" role="group" aria-label={t("Sidebar lists")}>
         {listChoices.map(([value, label]) => <button key={value} type="button" className="sidebar-lists-option" title={label} aria-pressed={lists === value} onClick={() => { setAgentsFold(null); updateSettings({ sidebarLists: value }); }}>
           <span>{label}</span>
@@ -366,7 +367,7 @@ export function MachineSidebar(props: Props) {
       {/* New tab with agent… for the open agent's workspace, kept in reach when the workspaces are out of sight */}
       <button type="button" className="sidebar-row-action sidebar-lists-new" disabled={newAgentBlocked} aria-label={t("New tab with agent…")} title={t("New tab with agent…")}
         onClick={() => { tally(() => props.actions.counted?.("new_tab", "button")); if (openPane) props.actions.openNewTab({ machineId: props.selectedMachineId, workspaceId: openPane.workspace_id }); }}><Plus aria-hidden="true" /></button>
-    </div>
+    </div>}
     {filterShown && <div className="sidebar-filter" role="search" aria-label={t("Filter workspaces and agents")}>
       <Search className="sidebar-filter-glass" aria-hidden="true" />
       <input ref={filterInput} id={filterId} className="input sidebar-filter-input" type="search" value={query} aria-label={t("Filter workspaces and agents")} placeholder={t("Filter workspaces and agents")} list={suggestionsId} autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false} enterKeyHint="search" onChange={(event) => setQuery(event.target.value)} onKeyDown={onFilterKeyDown} />

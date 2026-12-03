@@ -4208,7 +4208,10 @@ Alert rows of the table above from the `--droplet-*` roles in `src/styles.css`.
   the space; unlike Zed's separate project-grouped Threads Sidebar, the workspace tree keeps the
   agent rows and their menus in the PCs list. Those menus then leave out what only the hidden list
   shows: the named groups, and Pin unless Agent locks is on (a pin is then the way to a lock).
-- A switch atop the sidebar (`.sidebar-lists`, the device setting `sidebarLists`) picks its lists:
+- Settings → Appearance → **List switch atop the sidebar** (`sidebarListSwitch`, device-only and off by default, so
+  the sidebar stays as it is until someone asks for it) adds a switch atop the sidebar (`.sidebar-lists`, the device setting
+  `sidebarLists`, `shownSidebarLists` in settings.ts) that picks its lists. Hide the Agents list wins over it: with that on the
+  sidebar has one list already, so the switch is neither offered nor drawn. The switch picks
   **All** (the PCs and workspaces list and the Agents list, as before, and the default),
   **Workspaces** (the PCs list alone) or **Agents** (the Agents list alone). It is drawn as T3 Code
   and Herdr Desktop's Better Sidebar mod draw theirs: text tabs aligned to the start, only the chosen

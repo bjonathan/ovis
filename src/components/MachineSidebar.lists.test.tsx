@@ -5,7 +5,7 @@ import { openPage, type Page } from "../lib/page.fixture.ts";
 import type { Machine } from "../../shared/machines.ts";
 import type { PaneInfo, SessionSnapshot, WorkspaceInfo } from "../../shared/protocol.ts";
 import type { AppActions } from "../lib/actions.ts";
-import { SettingsProvider, SIDEBAR_LISTS_STORAGE_KEY, type SidebarLists } from "../lib/settings.ts";
+import { SettingsProvider, SIDEBAR_LIST_SWITCH_STORAGE_KEY, SIDEBAR_LISTS_STORAGE_KEY, type SidebarLists } from "../lib/settings.ts";
 import { MachineSidebar } from "./MachineSidebar.tsx";
 
 const activity = { seqs: () => new Map<string, number>(), status: (_machineId: string, pane: { agent_status?: PaneInfo["agent_status"] }) => pane.agent_status };
@@ -34,6 +34,8 @@ describe("the switch atop the sidebar: All, Workspaces or Agents", () => {
 
   beforeEach(() => {
     page = openPage();
+    // Settings → Appearance turns the switch on; it is off by default (the last tests)
+    page.window.localStorage.setItem(SIDEBAR_LIST_SWITCH_STORAGE_KEY, "true");
     newTabs = [];
     for (const [key, value] of Object.entries({ localStorage: page.window.localStorage, HTMLElement: page.window.HTMLElement })) {
       descriptors.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
@@ -170,5 +172,24 @@ describe("the switch atop the sidebar: All, Workspaces or Agents", () => {
     await act(async () => { option("All").click(); });
     expect(page.window.document.querySelector(".pcs-sidebar")).not.toBeNull();
     expect(page.window.document.querySelector(".agents-sidebar")).not.toBeNull();
+  });
+
+  it("draws no switch and both lists while Settings leaves it off, whatever list was chosen before", async () => {
+    page.window.localStorage.removeItem(SIDEBAR_LIST_SWITCH_STORAGE_KEY);
+    await mount({ lists: "agents" });
+    expect(page.window.document.querySelector(".sidebar-lists")).toBeNull();
+    expect(page.window.document.querySelector(".sidebar-shell")?.classList.contains("is-agents-only")).toBe(false);
+    expect(page.window.document.querySelector(".pcs-sidebar")).not.toBeNull();
+    expect(page.window.document.querySelector(".agents-sidebar .agent-section-toggle")).not.toBeNull();
+  });
+
+  it("gives way to Hide the Agents list: one list already, so no switch", async () => {
+    page.window.localStorage.setItem("ovis:sidebar-agent-tree", "true");
+    page.window.localStorage.setItem("ovis:sidebar-hide-agents-list", "true");
+    await mount({ lists: "agents" });
+    expect(page.window.document.querySelector(".sidebar-lists")).toBeNull();
+    expect(page.window.document.querySelector(".agents-sidebar")).toBeNull();
+    expect(page.window.document.querySelector(".sidebar-shell")?.classList.contains("is-agents-only")).toBe(false);
+    expect([...page.window.document.querySelectorAll(".pcs-sidebar li[data-agent-pane]")].map((row) => row.getAttribute("data-agent-pane")).sort()).toEqual(["api:claude", "web:pi"]);
   });
 });
