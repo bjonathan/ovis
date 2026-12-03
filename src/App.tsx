@@ -632,7 +632,8 @@ export function App() {
     const tabId = snapshot?.panes.find((pane) => pane.pane_id === paneId)?.tab_id;
     const layout = snapshot?.layouts.find((entry) => entry.tab_id === tabId);
     const shown = layout?.zoomed && snapshot?.panes.some((pane) => pane.pane_id === layout.focused_pane_id) ? layout.focused_pane_id : paneId;
-    const picked = machineId === selectedMachineId && shown === selectedPaneId;
+    // the row's own pane already selected: nothing moves, so the request can go now
+    const picked = machineId === selectedMachineId && paneId === selectedPaneId;
     selectTarget(machineId, paneId);
     if (picked) ask(machineId, shown);
     else window.requestAnimationFrame(() => ask(machineId, shown));
