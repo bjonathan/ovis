@@ -90,6 +90,7 @@ export interface Settings {
   sidebarContext: boolean;
   foldHelpers: boolean;
   sidebarAgentTree: boolean;
+  sidebarHideAgentsList: boolean;
   /** the lists this device's sidebar shows, from the switch at its top: both, or one of them at full height */
   sidebarLists: SidebarLists;
   pcLoad: boolean | null;
@@ -256,7 +257,7 @@ type TelemetrySourceSettings = Omit<Settings,
   | "quickReplies" | "agentLocks" | "lockedAgents" | "opencodeParentEnds" | "ompHeldFiles" | "restoreReplacedServer" | "restoreLostScreen" | "agentNamedGroups" | "agentGroupNames" | "agentGroupOf" | "usageOrder" | "usageHidden" | "fileOpen" | "filesPanel" | "webLinks" | "reuseExternalLinkTab" | "builtInBrowser" | "browserBlockedSites" | "claudeLaunchMode" | "codexLaunchMode"
   | "claudeLaunchModel" | "claudeLaunchEffort" | "codexLaunchModel" | "codexLaunchEffort" | "agentBrowserTools"
   | "agentHarnessTool" | "piApprovals" | "agentPermissions" | "agentModels"
-  | "followHerdrFocus" | "sidebarPeek" | "phoneInbox" | "sidebarBackgroundWorkspaces" | "codexDrag" | "memoryNotes" | "composerArtifacts" | "composerPasteSend" | "composerBtw" | "terminalMirrorWrap" | "sidebarFilter" | "sidebarContext" | "sidebarAgentTree" | "sidebarLists" | "foldHelpers" | "pcLoad"
+  | "followHerdrFocus" | "sidebarPeek" | "phoneInbox" | "sidebarBackgroundWorkspaces" | "codexDrag" | "memoryNotes" | "composerArtifacts" | "composerPasteSend" | "composerBtw" | "terminalMirrorWrap" | "sidebarFilter" | "sidebarContext" | "sidebarAgentTree" | "sidebarHideAgentsList" | "sidebarLists" | "foldHelpers" | "pcLoad"
   | "expandThinking" | "foldWork" | "customThemes" | "markdownStyle" | "autoTabNames" | "voiceEngine" | "agentGroups" | "agentGroupSort" | "terminalImages" | "terminalAttachButton"
   | "terminalKeyboardOnRequest" | "terminalFoldKeyBar" | "chatKeyRow" | "terminalDoubleTapPaste" | "keyBarHaptics" | "terminalSecretField" | "fileFontSize" | "fileFontBase" | "editTextFiles" | "reopenFileOnReturn" | "phoneTabs">;
 
@@ -357,6 +358,7 @@ export const SETTING_SCOPE = {
   sidebarContext: "device",
   foldHelpers: "device",
   sidebarAgentTree: "device",
+  sidebarHideAgentsList: "device",
   sidebarLists: "device",
   pcLoad: "device",
   agentGroups: "device", agentGroupSort: "device",
@@ -395,6 +397,7 @@ export const DEFAULT_SETTINGS: Settings = {
   sidebarContext: false,
   foldHelpers: false,
   sidebarAgentTree: false,
+  sidebarHideAgentsList: false,
   sidebarLists: "all",
   pcLoad: null,
   agentOrder: "waiting",
@@ -616,6 +619,7 @@ export function sanitizeSettings(raw: unknown): Settings {
     sidebarContext: typeof record["sidebarContext"] === "boolean" ? record["sidebarContext"] : DEFAULT_SETTINGS.sidebarContext,
     foldHelpers: typeof record["foldHelpers"] === "boolean" ? record["foldHelpers"] : DEFAULT_SETTINGS.foldHelpers,
     sidebarAgentTree: typeof record["sidebarAgentTree"] === "boolean" ? record["sidebarAgentTree"] : DEFAULT_SETTINGS.sidebarAgentTree,
+    sidebarHideAgentsList: typeof record["sidebarHideAgentsList"] === "boolean" ? record["sidebarHideAgentsList"] : DEFAULT_SETTINGS.sidebarHideAgentsList,
     sidebarLists: record["sidebarLists"] === "all" || record["sidebarLists"] === "workspaces" || record["sidebarLists"] === "agents" ? record["sidebarLists"] : DEFAULT_SETTINGS.sidebarLists,
     pcLoad: typeof record["pcLoad"] === "boolean" ? record["pcLoad"] : null,
     agentOrder: record["agentOrder"] === "waiting" || record["agentOrder"] === "workspace" || record["agentOrder"] === "activity" ? record["agentOrder"] : DEFAULT_SETTINGS.agentOrder,
@@ -783,6 +787,7 @@ export const COMPOSER_BTW_STORAGE_KEY = "ovis:composer-btw";
 export const SIDEBAR_CONTEXT_STORAGE_KEY = "ovis:sidebar-context";
 export const FOLD_HELPERS_STORAGE_KEY = "ovis:fold-helpers";
 export const SIDEBAR_AGENT_TREE_STORAGE_KEY = "ovis:sidebar-agent-tree";
+export const SIDEBAR_HIDE_AGENTS_LIST_STORAGE_KEY = "ovis:sidebar-hide-agents-list";
 export const SIDEBAR_LISTS_STORAGE_KEY = "ovis:sidebar-lists";
 export const PHONE_INBOX_STORAGE_KEY = "ovis:phone-inbox";
 /**
@@ -885,6 +890,7 @@ const SEPARATE_STORAGE_KEYS: readonly (readonly [keyof Settings, string])[] = [
   ["sidebarContext", SIDEBAR_CONTEXT_STORAGE_KEY],
   ["foldHelpers", FOLD_HELPERS_STORAGE_KEY],
   ["sidebarAgentTree", SIDEBAR_AGENT_TREE_STORAGE_KEY],
+  ["sidebarHideAgentsList", SIDEBAR_HIDE_AGENTS_LIST_STORAGE_KEY],
   ["sidebarLists", SIDEBAR_LISTS_STORAGE_KEY],
   ["phoneInbox", PHONE_INBOX_STORAGE_KEY],
   ["terminalImages", TERMINAL_IMAGES_STORAGE_KEY],
@@ -959,6 +965,7 @@ export function loadSettings(): Settings {
     sidebarContext: readBool(SIDEBAR_CONTEXT_STORAGE_KEY, DEFAULT_SETTINGS.sidebarContext),
     foldHelpers: readBool(FOLD_HELPERS_STORAGE_KEY, DEFAULT_SETTINGS.foldHelpers),
     sidebarAgentTree: readBool(SIDEBAR_AGENT_TREE_STORAGE_KEY, DEFAULT_SETTINGS.sidebarAgentTree),
+    sidebarHideAgentsList: readBool(SIDEBAR_HIDE_AGENTS_LIST_STORAGE_KEY, DEFAULT_SETTINGS.sidebarHideAgentsList),
     phoneInbox: readChosen(PHONE_INBOX_STORAGE_KEY),
     terminalImages: readChosen(TERMINAL_IMAGES_STORAGE_KEY) ?? (readChosen(LEGACY_TERMINAL_IMAGES_STORAGE_KEY) === true ? true : null),
     terminalAttachButton: readBool(TERMINAL_ATTACH_BUTTON_STORAGE_KEY, DEFAULT_SETTINGS.terminalAttachButton),
